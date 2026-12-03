@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/server/guards";
 import type { Filter } from "mongodb";
 import type { CreateDonationInput, Donation } from "@/lib/models";
+import { MIN_DONATION_USD } from "@/lib/models/donation";
 import { ensureCoreIndexes, getCollection, serializeDocuments } from "@/lib/server/collections";
 import { getNextSequence, padSequence } from "@/lib/server/counters";
 
@@ -45,6 +46,12 @@ export async function POST(request: NextRequest) {
 
     if (!payload.donorName?.trim()) return badRequest("Donor name is required");
     if (typeof payload.amount !== "number") return badRequest("Donation amount is required");
+    /* The same floor the form applies. Checked here too because a POST
+       can arrive from anywhere, and a one-cent record is one PayPal will
+       refuse at checkout and the treasurer will have to clear up. */
+    if (!Number.isFinite(payload.amount) || payload.amount < MIN_DONATION_USD) {
+      return badRequest(`The smallest gift we can take is $${MIN_DONATION_USD}.`);
+    }
     if (!payload.type) return badRequest("Donation type is required");
     if (!payload.cause) return badRequest("Donation cause is required");
 

@@ -7,7 +7,7 @@ import {
   type PayPalCaptureResult,
 } from "@/lib/server/paypal";
 import { ensureCoreIndexes, getCollection, serializeDocument } from "@/lib/server/collections";
-import { sendDonationReceipt, sendOrderReceipt } from "@/lib/server/notifications";
+import { notifyDonation, notifyOrder } from "@/lib/server/payment-notifications";
 import { getSessionUser } from "@/lib/server/session";
 import { settleDuesPayment } from "@/lib/server/dues";
 import { isPaymentContext, loadPayable } from "@/lib/server/payment-records";
@@ -131,11 +131,30 @@ export async function POST(request: NextRequest) {
       const col = await getCollection("donations");
       const result = await col.findOneAndUpdate(
         { id: recordId, status: { $ne: "successful" } },
-        { $set: { status: "successful", paypalOrderId, paypalCaptureId: captureId, paymentMethod: "paypal", paymentReference: captureId, receiptSentAt: now, updatedAt: now } },
+        { $set: { status: "successful", paypalOrderId, paypalCaptureId: captureId, paymentMethod: "paypal", paymentReference: captureId, updatedAt: now } },
         { returnDocument: "after" }
       );
       const donation = serializeDocument(result);
-      if (donation) sendDonationReceipt(donation).catch(console.error);
+      if (donation) {
+        /* Awaited, not fired and forgotten: the donor is shown "thank
+           you" on the strength of this response, and `receiptSentAt` is
+           only written if a receipt genuinely went out. Stamping it
+           alongside the capture, as this used to, made every record
+           claim a receipt that Gmail had in fact refused. */
+        const notice = await notifyDonation(donation);
+        if (notice.receiptSent) {
+          await col.updateOne({ id: recordId }, { $set: { receiptSentAt: new Date().toISOString() } });
+        }
+        return NextResponse.json({
+          ok: true,
+          data: {
+            captureId,
+            status: "completed",
+            receiptSent: notice.receiptSent,
+            adminsNotified: notice.adminsNotified,
+          },
+        });
+      }
     }
 
     if (context === "order") {
@@ -146,7 +165,18 @@ export async function POST(request: NextRequest) {
         { returnDocument: "after" }
       );
       const order = serializeDocument(result);
-      if (order) sendOrderReceipt(order).catch(console.error);
+      if (order) {
+        const notice = await notifyOrder(order);
+        return NextResponse.json({
+          ok: true,
+          data: {
+            captureId,
+            status: "completed",
+            receiptSent: notice.receiptSent,
+            adminsNotified: notice.adminsNotified,
+          },
+        });
+      }
     }
 
     if (context === "application-fee") {

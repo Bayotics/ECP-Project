@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { registerSmoothScroll } from "@/lib/smooth-scroll";
 
 /**
  * Site-wide smooth/inertial scrolling. Without this, GSAP ScrollTrigger
@@ -26,6 +27,10 @@ export default function SmoothScroll() {
     });
 
     lenis.on("scroll", ScrollTrigger.update);
+
+    /* Published so anything that needs to move the page goes through the
+       live instance rather than fighting it with window.scrollTo. */
+    registerSmoothScroll(lenis);
 
     function raf(time: number) {
       lenis.raf(time * 1000);
@@ -60,6 +65,7 @@ export default function SmoothScroll() {
       clearTimeout(refreshTimer);
       observer.disconnect();
       gsap.ticker.remove(raf);
+      registerSmoothScroll(null);
       lenis.destroy();
     };
   }, []);

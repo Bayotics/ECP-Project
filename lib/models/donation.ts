@@ -1,3 +1,8 @@
+/* The smallest gift the club will take, in US dollars. Shared by the
+   donate page and the API, so the form and the server cannot disagree
+   about what is allowed. */
+export const MIN_DONATION_USD = 1;
+
 export type DonationType = "one-time" | "monthly" | "annual";
 export type DonationCause =
   | "general"

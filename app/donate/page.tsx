@@ -1,35 +1,41 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { gsap } from "gsap";
+import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
 import { useDonations } from "@/context/DonationsContext";
 import { useAuth } from "@/context/AuthContext";
+import { MIN_DONATION_USD } from "@/lib/models/donation";
 import type { DonationType, DonationCause } from "@/lib/models/donation";
 import { HEADER_OFFSET } from "@/components/layout/Header";
 import { EASE, HIDDEN, SHIFT, useReveal } from "@/components/gsap/useReveal";
 import { cn } from "@/utils/cn";
+import { scrollToElement } from "@/lib/smooth-scroll";
 import { EKO } from "@/lib/content/programs";
 
 const QUAD = [EKO.green, EKO.red, EKO.blue, EKO.yellow];
 
 const PRESET_AMOUNTS = [25, 50, 100, 250, 500, 1000];
 
-/* PayPal, per §9 of the website review. Both come from the club's own
-   PayPal Business account and are set in the environment rather than
-   hard-coded, so going live is a config change and not a deploy.
-
-   NEXT_PUBLIC_PAYPAL_DONATE_BUTTON_ID  the hosted Donate button id
-   NEXT_PUBLIC_PAYPAL_ME                the club's paypal.me handle
-
-   With neither set the page still takes the pledge and records it, but it
-   deliberately does not open a PayPal tab: sending a donor to a broken
-   checkout is worse than telling them a link is on its way. */
-const PAYPAL_BUTTON_ID = process.env.NEXT_PUBLIC_PAYPAL_DONATE_BUTTON_ID ?? "";
-const PAYPAL_ME = process.env.NEXT_PUBLIC_PAYPAL_ME ?? "";
-const PAYPAL_READY = Boolean(PAYPAL_BUTTON_ID || PAYPAL_ME);
+/* PayPal, through the club's own checkout rather than a hosted link.
+ *
+ * This page used to open paypal.com in a second tab with the amount in
+ * the query string, and separately write a `pending` donation that
+ * nothing ever settled. The donor paid, the club's records did not know,
+ * and every gift had to be reconciled against the PayPal statement by
+ * hand. It now uses the same create-order and capture endpoints as dues
+ * and the membership fee: the server prices the donation from the record
+ * it just wrote, checks what PayPal actually took, and marks the
+ * donation successful itself.
+ *
+ * With no client id configured the page still records the pledge and
+ * says the treasurer will be in touch, because sending a donor to a
+ * broken checkout is worse than telling them a link is on its way. */
+const PAYPAL_CLIENT_ID = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? "";
+const PAYPAL_READY = Boolean(PAYPAL_CLIENT_ID);
 
 /* Only the causes that map to a programme the club actually runs. The
    remaining values in the DonationCause union (civic-education,
@@ -68,7 +74,7 @@ const CAUSES: { value: DonationCause; label: string; desc: string; color: string
   },
 ];
 
-type Step = "form" | "success";
+type Step = "form" | "pay" | "success";
 
 const formatUSD = (n: number) => `$${n.toLocaleString("en-US")}`;
 
@@ -90,20 +96,6 @@ function nextChargeFrom(type: DonationType) {
   return new Date(Date.now() + days * 86400000).toISOString();
 }
 
-function paypalUrlFor(amount: number, causeLabel: string) {
-  if (PAYPAL_BUTTON_ID) {
-    const params = new URLSearchParams({
-      hosted_button_id: PAYPAL_BUTTON_ID,
-      currency_code: "USD",
-      amount: String(amount),
-      item_name: `Eko Club Philadelphia: ${causeLabel}`,
-    });
-    return `https://www.paypal.com/donate/?${params.toString()}`;
-  }
-  if (PAYPAL_ME) return `https://paypal.me/${PAYPAL_ME}/${amount}USD`;
-  return null;
-}
-
 export default function DonatePage() {
   const { add: addDonation } = useDonations();
   const { currentUser } = useAuth();
@@ -119,6 +111,9 @@ export default function DonatePage() {
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [step, setStep] = useState<Step>("form");
   const [donationRef, setDonationRef] = useState("");
+  const [donationId, setDonationId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [payError, setPayError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const amount = presetAmount ?? parseInt(customAmount.replace(/\D/g, "") || "0", 10);
@@ -127,7 +122,9 @@ export default function DonatePage() {
 
   function validate() {
     const e: Record<string, string> = {};
-    if (amount < 5) e.amount = "The smallest gift we can take is $5.";
+    if (amount < MIN_DONATION_USD) {
+      e.amount = `The smallest gift we can take is $${MIN_DONATION_USD}.`;
+    }
     if (!isAnonymous) {
       if (!name.trim()) e.name = "Please give us a name for the receipt.";
       if (!email.trim() || !/\S+@\S+\.\S+/.test(email)) e.email = "We need a valid email to send the receipt to.";
@@ -136,38 +133,40 @@ export default function DonatePage() {
     return Object.keys(e).length === 0;
   }
 
-  function handleDonate(e: React.FormEvent) {
+  /* The record is written before any money moves, and the server prices
+     the PayPal order from it. The donor's browser never states an amount,
+     so the figure on the receipt is the figure in the club's books. */
+  async function handleDonate(e: React.FormEvent) {
     e.preventDefault();
     if (!validate()) return;
 
-    /* Open PayPal synchronously inside the click, before any await, or the
-       popup blocker swallows the tab. */
-    const url = paypalUrlFor(amount, causeLabel);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-
-    setStep("success");
-
+    setBusy(true);
+    setPayError("");
     try {
-      void Promise.resolve(
-        addDonation({
-          userId: currentUser?.id,
-          donorName: isAnonymous ? "Anonymous" : name.trim(),
-          donorEmail: isAnonymous ? "" : email.trim().toLowerCase(),
-          donorPhone: phone.trim() || undefined,
-          isAnonymous,
-          amount,
-          type: donationType,
-          cause,
-          message: message.trim() || undefined,
-          isRecurring,
-          autoRenew: isRecurring,
-          nextChargeDate: nextChargeFrom(donationType),
-        }),
-      )
-        .then((donation) => setDonationRef(donation.referenceNumber))
-        .catch(() => {});
-    } catch {
-      /* best effort: the pledge record must never block the confirmation */
+      const donation = await addDonation({
+        userId: currentUser?.id,
+        donorName: isAnonymous ? "Anonymous" : name.trim(),
+        donorEmail: isAnonymous ? "" : email.trim().toLowerCase(),
+        donorPhone: phone.trim() || undefined,
+        isAnonymous,
+        amount,
+        type: donationType,
+        cause,
+        message: message.trim() || undefined,
+        isRecurring,
+        autoRenew: isRecurring,
+        nextChargeDate: nextChargeFrom(donationType),
+      });
+      setDonationRef(donation.referenceNumber);
+      setDonationId(donation.id);
+      /* Without PayPal configured this is a pledge, exactly as before. */
+      setStep(PAYPAL_READY ? "pay" : "success");
+    } catch (caught) {
+      setPayError(
+        caught instanceof Error ? caught.message : "We could not start your gift. Please try again.",
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -177,6 +176,8 @@ export default function DonatePage() {
     setCustomAmount("");
     setMessage("");
     setDonationRef("");
+    setDonationId("");
+    setPayError("");
     setErrors({});
   }
 
@@ -185,6 +186,16 @@ export default function DonatePage() {
       "w-full rounded-2xl border px-4 py-3 text-sm font-normal text-neutral-800 placeholder:text-neutral-400 transition-colors focus:outline-none focus:ring-2",
       bad ? "border-red-400 bg-red-50 focus:ring-red-200" : "border-neutral-300 bg-white focus:ring-green-200",
     );
+
+  const giveRef = useRef<HTMLElement>(null);
+
+  /* Each step replaces a tall block with a shorter one, so the scroll
+     position the donor was at can sit past the end of the new content and
+     leave them staring at the footer. Bring the panel they are meant to
+     read back under the header. */
+  useEffect(() => {
+    if (step === "pay" || step === "success") scrollToElement(giveRef.current);
+  }, [step]);
 
   const pageRef = useRef<HTMLDivElement>(null);
   const heroTextRef = useRef<HTMLDivElement>(null);
@@ -295,17 +306,97 @@ export default function DonatePage() {
       </section>
 
       {/* ─── Give ─── */}
-      <section id="give" className="scroll-mt-28 bg-neutral-50 px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
+      <section ref={giveRef} id="give" className="scroll-mt-28 bg-neutral-50 px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
         <div ref={formRef} data-reveal className="mx-auto max-w-3xl" style={HIDDEN}>
-          {step === "success" ? (
+          {step === "pay" ? (
+            /* The checkout. The amount is not passed to it: the server
+               reads it from the donation record written a moment ago. */
+            <div className="rounded-[1.75rem] border border-neutral-200 bg-white p-8 sm:p-10">
+              <QuadBar />
+              <h2 className="mt-6 text-2xl font-normal tracking-[-0.03em] text-neutral-950">
+                Confirm your gift
+              </h2>
+              <p className="mt-3 text-base leading-8 text-neutral-700">
+                {formatUSD(amount)} to {causeLabel.toLowerCase()}
+                {isRecurring ? `, as a ${donationType} gift` : ""}.
+              </p>
+              {donationRef && (
+                <p className="mt-1 text-sm text-neutral-600">Reference {donationRef}</p>
+              )}
+
+              {isRecurring && (
+                <p className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+                  This takes your first {donationType} gift now. The club will be in touch to set up
+                  the repeat, which is not charged automatically yet.
+                </p>
+              )}
+
+              {payError && (
+                <p className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+                  {payError}
+                </p>
+              )}
+
+              <div className="mt-6">
+                <PayPalScriptProvider options={{ clientId: PAYPAL_CLIENT_ID, currency: "USD", intent: "capture" }}>
+                  <PayPalButtons
+                    style={{ layout: "vertical", shape: "pill", label: "donate" }}
+                    createOrder={async () => {
+                      const res = await fetch("/api/payments/paypal/create-order", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ context: "donation", recordId: donationId }),
+                      });
+                      const json = (await res.json()) as { ok: boolean; data?: { orderId: string }; error?: string };
+                      if (!json.ok || !json.data) throw new Error(json.error ?? "Could not start the payment.");
+                      return json.data.orderId;
+                    }}
+                    onApprove={async (data) => {
+                      /* The capture endpoint checks the amount and the
+                         currency, marks the donation successful and sends
+                         the receipt. Nothing is claimed from here. */
+                      const res = await fetch("/api/payments/paypal/capture", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          paypalOrderId: data.orderID,
+                          context: "donation",
+                          recordId: donationId,
+                        }),
+                      });
+                      const json = (await res.json()) as { ok: boolean; error?: string };
+                      if (!json.ok) throw new Error(json.error ?? "The payment could not be completed.");
+                      setStep("success");
+                    }}
+                    onError={(e) =>
+                      setPayError(
+                        e instanceof Error ? e.message : "PayPal could not complete the payment.",
+                      )
+                    }
+                  />
+                </PayPalScriptProvider>
+              </div>
+
+              <button
+                onClick={handleReset}
+                className="mt-5 text-sm text-neutral-600 underline transition-colors hover:text-neutral-900"
+              >
+                Change the amount or details
+              </button>
+
+              <p className="mt-5 text-center text-xs leading-6 text-neutral-500">
+                Payment is taken by PayPal. We never see your card details.
+              </p>
+            </div>
+          ) : step === "success" ? (
             <div className="rounded-[1.75rem] border border-neutral-200 bg-white p-8 text-center sm:p-12">
               <QuadBar className="mx-auto" />
               <h2 className="mt-6 text-3xl font-normal tracking-[-0.03em] text-neutral-950">Thank you</h2>
               <p className="mx-auto mt-4 max-w-lg text-base leading-8 text-neutral-700">
                 {PAYPAL_READY ? (
                   <>
-                    PayPal is open in another tab to finish your {formatUSD(amount)}
-                    {isRecurring ? ` ${donationType}` : ""} gift to {causeLabel.toLowerCase()}.
+                    Your {formatUSD(amount)} gift to {causeLabel.toLowerCase()} has gone through, and a
+                    receipt is on its way to you.
                   </>
                 ) : (
                   <>
@@ -417,7 +508,7 @@ export default function DonatePage() {
                   <input
                     id="donate-amount"
                     type="number"
-                    min={5}
+                    min={MIN_DONATION_USD}
                     value={customAmount}
                     onChange={(e) => {
                       setCustomAmount(e.target.value);
@@ -547,18 +638,27 @@ export default function DonatePage() {
                 </div>
               </div>
 
+              {payError && (
+                <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+                  {payError}
+                </p>
+              )}
+
               <button
                 type="submit"
-                className="w-full rounded-full py-4 text-base font-normal text-white transition-transform duration-300 hover:-translate-y-0.5"
+                disabled={busy}
+                className="w-full cursor-pointer rounded-full py-4 text-base font-normal text-white transition-transform duration-300 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ background: EKO.green, boxShadow: `0 0 32px ${EKO.green}44` }}
               >
-                {PAYPAL_READY
-                  ? amount >= 5
-                    ? `Continue to PayPal · ${formatUSD(amount)}${isRecurring ? ` ${donationType}` : ""}`
-                    : "Continue to PayPal"
-                  : amount >= 5
-                    ? `Pledge ${formatUSD(amount)}${isRecurring ? ` ${donationType}` : ""}`
-                    : "Pledge a gift"}
+                {busy
+                  ? "One moment…"
+                  : PAYPAL_READY
+                    ? amount >= MIN_DONATION_USD
+                      ? `Continue · ${formatUSD(amount)}${isRecurring ? ` ${donationType}` : ""}`
+                      : "Continue"
+                    : amount >= MIN_DONATION_USD
+                      ? `Pledge ${formatUSD(amount)}${isRecurring ? ` ${donationType}` : ""}`
+                      : "Pledge a gift"}
               </button>
 
               <p className="text-center text-xs leading-6 text-neutral-500">
