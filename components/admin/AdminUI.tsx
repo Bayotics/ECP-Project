@@ -34,6 +34,10 @@ const BADGE_COLORS: Record<string, string> = {
   "super-admin": "border-red-200 bg-red-50 text-red-800",
   applicant: "border-amber-200 bg-amber-50 text-amber-800",
   guest: "border-neutral-200 bg-neutral-100 text-neutral-900",
+  // Donation statuses
+  successful: "border-green-200 bg-green-50 text-green-800",
+  failed: "border-red-200 bg-red-50 text-red-800",
+  refunded: "border-neutral-200 bg-neutral-100 text-neutral-900",
   // Event / news / product statuses
   published: "border-green-200 bg-green-50 text-green-800",
   draft: "border-neutral-200 bg-neutral-100 text-neutral-900",
