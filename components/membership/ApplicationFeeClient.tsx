@@ -14,7 +14,7 @@
  * until they do.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
@@ -40,11 +40,15 @@ export default function ApplicationFeeClient() {
   /* An application id is required: without it the fee cannot be recorded
      against anything, and taking money we cannot attribute is worse than
      refusing it. */
-  const [missingId, setMissingId] = useState(false);
-  useEffect(() => setMissingId(!applicationId), [applicationId]);
+  /* Derived, not stored: deciding this in an effect meant the form
+     rendered once before the effect ran, so a visitor arriving without an
+     id saw the payment page flash up before the explanation replaced it. */
+  const missingId = !applicationId;
 
+  /* Zelle only: a PayPal fee is recorded by the capture endpoint, from
+     the capture itself, not by the browser saying it happened. */
   const record = useCallback(
-    async (payMethod: "paypal" | "zelle", reference?: string) => {
+    async (payMethod: "zelle", reference?: string) => {
       const res = await fetch(`/api/membership-applications/${encodeURIComponent(applicationId)}/fee`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -115,8 +119,9 @@ export default function ApplicationFeeClient() {
           )}
         </p>
         <p className="mt-4 rounded-xl bg-neutral-50 px-4 py-3 text-sm leading-6 text-neutral-800">
-          One thing still to do: send your two written references to{" "}. *Ignore if done
+          One thing still to do: send your two written references to{" "}
           <a href={`mailto:${MEMBERSHIP_EMAIL}`} className="text-green-700 underline">{MEMBERSHIP_EMAIL}</a>.
+          Ignore this if you have already sent them.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
@@ -197,13 +202,13 @@ export default function ApplicationFeeClient() {
               <PayPalButtons
                 style={{ layout: "vertical", shape: "pill", label: "pay" }}
                 createOrder={async () => {
+                  /* No amount is sent: the server prices the fee. */
                   const res = await fetch("/api/payments/paypal/create-order", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                      amountUSD: APPLICATION_FEE_USD,
-                      description: "ECP membership application fee",
-                      invoiceId: applicationId,
+                      context: "application-fee",
+                      recordId: applicationId,
                     }),
                   });
                   const json = (await res.json()) as { ok: boolean; data?: { orderId: string }; error?: string };
@@ -211,14 +216,22 @@ export default function ApplicationFeeClient() {
                   return json.data.orderId;
                 }}
                 onApprove={async (data) => {
+                  /* The capture endpoint records the fee itself once
+                     PayPal confirms the money, so there is nothing to
+                     report afterwards. This used to post the wrong field
+                     names, get a 400 back, and leave an approved payment
+                     uncaptured and unrecorded. */
                   const res = await fetch("/api/payments/paypal/capture", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ orderId: data.orderID }),
+                    body: JSON.stringify({
+                      paypalOrderId: data.orderID,
+                      context: "application-fee",
+                      recordId: applicationId,
+                    }),
                   });
                   const json = (await res.json()) as { ok: boolean; error?: string };
                   if (!json.ok) throw new Error(json.error ?? "The payment could not be captured.");
-                  await record("paypal", data.orderID);
                   setPhase("paid");
                 }}
                 onError={(e) => setError(e instanceof Error ? e.message : "PayPal could not complete the payment.")}

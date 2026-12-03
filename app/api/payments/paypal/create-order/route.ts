@@ -2,11 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { paypalCreateOrder, isPayPalConfigured } from "@/lib/server/paypal";
 import { getSessionUser } from "@/lib/server/session";
 import { getCollection } from "@/lib/server/collections";
+import { isPaymentContext, loadPayable } from "@/lib/server/payment-records";
 
-/* The club charges in US dollars, so amounts arrive as dollars and go to
-   PayPal unchanged. This used to take naira and divide by a hard-coded
-   exchange rate, which meant the amount a donor was charged drifted with
-   whatever USD_TO_NGN_RATE happened to be set to. */
+/* The club charges in US dollars, so amounts go to PayPal unchanged. This
+   used to take naira and divide by a hard-coded exchange rate, which meant
+   the amount a donor was charged drifted with whatever USD_TO_NGN_RATE
+   happened to be set to.
+
+   The amount is no longer taken from the request either. The browser says
+   which record is being paid; the server looks up what that record costs.
+   `amountUSD` is still accepted and still ignored, so an older page that
+   sends it does not break. */
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,10 +20,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "PayPal is not configured on this server." }, { status: 503 });
     }
 
-    const { amountUSD, description, invoiceId, context } = (await request.json()) as {
-      amountUSD: number;
-      description: string;
+    /* `amountUSD` may still arrive from an older page. It is deliberately
+       not destructured: the server prices the record, and reading the
+       request's figure at all invites someone to start trusting it. */
+    const { description, invoiceId, recordId, context } = (await request.json()) as {
+      description?: string;
       invoiceId?: string;
+      recordId?: string;
       context?: string;
     };
 
@@ -38,12 +47,38 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, data: { orderId: order.id, amountUSD: dues.amount.toFixed(2) } });
     }
 
-    if (!Number.isFinite(amountUSD) || amountUSD <= 0 || !description) {
-      return NextResponse.json({ ok: false, error: "amountUSD and description are required" }, { status: 400 });
+    /* Everything else: donations, store orders and the application fee.
+       Each names a record, and the record sets the price. */
+    const id = (recordId ?? invoiceId ?? "").trim();
+    if (!isPaymentContext(context)) {
+      return NextResponse.json(
+        { ok: false, error: "A payment context is required." },
+        { status: 400 },
+      );
+    }
+    if (!id) {
+      return NextResponse.json({ ok: false, error: "A record id is required." }, { status: 400 });
     }
 
-    const amount = amountUSD.toFixed(2);
-    const order = await paypalCreateOrder({ amountUSD: amount, description, invoiceId });
+    const payable = await loadPayable(context, id);
+    if (!payable) {
+      return NextResponse.json({ ok: false, error: "There is nothing to pay here." }, { status: 404 });
+    }
+    if (payable.settled) {
+      return NextResponse.json({ ok: false, error: "That has already been paid." }, { status: 409 });
+    }
+    if (payable.amountCents <= 0) {
+      return NextResponse.json({ ok: false, error: "That amount cannot be charged." }, { status: 400 });
+    }
+
+    const amount = (payable.amountCents / 100).toFixed(2);
+    const order = await paypalCreateOrder({
+      amountUSD: amount,
+      /* The caller's wording is allowed on the receipt, but never the
+         amount, and never the record it is attached to. */
+      description: description?.trim() || payable.description,
+      invoiceId: payable.recordId,
+    });
 
     return NextResponse.json({ ok: true, data: { orderId: order.id, amountUSD: amount } });
   } catch (error) {
