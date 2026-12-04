@@ -20,6 +20,19 @@ import EventLeadFields from "@/components/admin/EventLeadFields";
 import { eventListingForm } from "@/lib/event-platform-links";
 import { registrationMode } from "@/lib/event-registration";
 
+/* `<input type="date">` shows nothing unless its value is exactly
+   YYYY-MM-DD. Events seeded from the club's calendar carry a full ISO
+   timestamp ("2026-11-14T00:00:00.000Z"), so the editor opened with an
+   empty date box on a dated event, and an administrator could easily
+   believe the date had been lost. Only the calendar part is taken, and
+   from the string itself rather than through `new Date`, which would
+   shift the day backwards for anyone west of UTC. */
+function toDateInput(value: string | undefined): string {
+  if (!value) return "";
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : "";
+}
+
 const EVENT_TYPES = ["all", "town-hall", "workshop", "volunteer", "meetup", "seminar", "press-conference", "other"];
 const EVENT_STATUSES = ["all", "draft", "published", "cancelled", "completed"];
 
@@ -64,6 +77,12 @@ export default function AdminEventsPage() {
     imageUrl: "", imageAlt: "", registrationUrl: "", registrationMode: "",
   });
   const [saving, setSaving] = useState(false);
+  /* What registration looked like when the modal opened. */
+  const [loadedRegistration, setLoadedRegistration] = useState<{
+    registrationRequired: boolean;
+    registrationMode: string;
+    registrationUrl: string;
+  } | null>(null);
   const { run } = useAdminAction();
 
   // RSVPs for selected event
@@ -128,7 +147,7 @@ export default function AdminEventsPage() {
       volunteerLeadIds: ev.volunteerLeadIds ?? [],
       title: ev.title,
       type: ev.type,
-      date: ev.date,
+      date: toDateInput(ev.date),
       time: ev.time ?? "",
       location: ev.location ?? "",
       venue: ev.venue ?? "",
@@ -144,6 +163,13 @@ export default function AdminEventsPage() {
       imageAlt: ev.imageAlt ?? "",
       registrationUrl: ev.registrationUrl ?? "",
       registrationMode: registrationMode(ev) ?? "",
+    });
+    /* Kept so an administrator is not held responsible for a gap that was
+       already in the record when they opened it. */
+    setLoadedRegistration({
+      registrationRequired: ev.registrationRequired ?? false,
+      registrationMode: registrationMode(ev) ?? "",
+      registrationUrl: ev.registrationUrl ?? "",
     });
     loadRsvps(ev.id);
   }
@@ -163,6 +189,31 @@ export default function AdminEventsPage() {
     setNotifyResult(null);
     setNotifyError(null);
   }
+
+  /* Twenty of the club's events were created before a registration method
+     was a field at all, so they carry `registrationRequired` with nothing
+     to register through. Disabling Save on those made every one of them
+     uneditable — a dead button, no message, and no way to so much as
+     untick Featured.
+     The rule now: say plainly what is missing, and only refuse the save
+     when this editing session is what broke it. A fault that was already
+     in the record does not block unrelated edits. */
+  const registrationProblem = !form.registrationRequired
+    ? null
+    : !form.registrationMode
+      ? "This event requires registration but has no registration method."
+      : form.registrationMode === "link" && !form.registrationUrl.trim()
+        ? "This event registers through a link, but no link has been given."
+        : null;
+
+  const registrationUntouched = Boolean(
+    loadedRegistration &&
+      loadedRegistration.registrationRequired === form.registrationRequired &&
+      loadedRegistration.registrationMode === form.registrationMode &&
+      loadedRegistration.registrationUrl === form.registrationUrl,
+  );
+
+  const blocksSave = Boolean(registrationProblem) && !registrationUntouched;
 
   async function saveChanges() {
     if (!selected) return;
@@ -185,15 +236,33 @@ export default function AdminEventsPage() {
           isFeatured: form.isFeatured,
           isPublic: form.isPublic,
           membersOnly: form.membersOnly,
-          registrationRequired: form.registrationRequired,
-          registrationMode: form.registrationRequired ? form.registrationMode as Event["registrationMode"] : undefined,
           description: form.description || undefined,
           organizerName: form.organizerName || undefined,
           imageUrl: form.imageUrl || undefined,
           imageAlt: form.imageAlt || undefined,
-          /* Clearing the checkbox clears the link, so a stale URL cannot
-             linger on an event that no longer takes registrations. */
-          registrationUrl: form.registrationRequired && form.registrationMode === "link" ? form.registrationUrl.trim() : "",
+          /* The registration fields are sent only when they have actually
+             been edited. The API validates registration whenever any of
+             the three arrives, which is right for a real change, but this
+             form used to send all three on every save — so an event that
+             was already missing a method was rejected no matter what the
+             administrator had come to change. Leaving them out when they
+             are untouched lets the rest of the edit through and keeps the
+             validation intact for edits that really do touch it.
+
+             Clearing the checkbox still clears the link, so a stale URL
+             cannot linger on an event that no longer takes registrations. */
+          ...(registrationUntouched
+            ? {}
+            : {
+                registrationRequired: form.registrationRequired,
+                registrationMode: form.registrationRequired
+                  ? (form.registrationMode as Event["registrationMode"])
+                  : undefined,
+                registrationUrl:
+                  form.registrationRequired && form.registrationMode === "link"
+                    ? form.registrationUrl.trim()
+                    : "",
+              }),
         }),
       { success: "Event saved.", errorTitle: "Could not save the event" },
     );
@@ -536,9 +605,20 @@ export default function AdminEventsPage() {
                 </div>
               </div>
 
+              {registrationProblem && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+                  <p>{registrationProblem}</p>
+                  <p className="mt-1">
+                    {blocksSave
+                      ? "Choose a registration method above, or untick Registration Required, then save."
+                      : "It was already like this when you opened it, so your other changes will still save. Choose a method above, or untick Registration Required, to put it right."}
+                  </p>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2 border-t border-(--color-neutral-100)">
                 <Btn variant="secondary" onClick={closeModal}>Cancel</Btn>
-                <Btn variant="primary" onClick={saveChanges} disabled={saving || (form.registrationRequired && (!form.registrationMode || (form.registrationMode === "link" && !form.registrationUrl.trim())))}>{saving ? "Saving…" : "Save Changes"}</Btn>
+                <Btn variant="primary" onClick={saveChanges} disabled={saving || blocksSave}>{saving ? "Saving…" : "Save Changes"}</Btn>
               </div>
             </div>
           )}

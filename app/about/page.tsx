@@ -22,6 +22,19 @@ const EKO_YELLOW = "#d97706";
 const QUAD = [EKO_GREEN, EKO_RED, EKO_BLUE, EKO_YELLOW];
 
 
+/* The founding Ad Hoc Committee, exactly as the club's Organizational
+   Profile lists it. Roles are given for the two members the document
+   names a role for; the others served without one recorded. */
+const FOUNDING_COMMITTEE = [
+  { name: "Hon. Bola Okoya", role: "Acting President" },
+  { name: "Barrister Bashir Jimoh", role: "Legal Adviser" },
+  { name: "Hon. Sherri Theirs", role: "" },
+  { name: "Hon. Rasheed Solebo", role: "" },
+  { name: "Alhaji Rauf Onigbanjo", role: "" },
+  { name: "Dr. Jay Aromire", role: "" },
+  { name: "Hon. Fuad Oshodi", role: "" },
+];
+
 const STORY_PILLARS = [
   {
     title: "Mission",
@@ -34,8 +47,11 @@ const STORY_PILLARS = [
     color: EKO_RED,
   },
   {
+    /* The club's own founding principles, as its Organizational Profile
+       sets them out. The previous line — professionalism, discipline and
+       integrity — appeared in none of the club's documents. */
     title: "Core Values",
-    text: "Professionalism, discipline, and integrity guide the way we serve, lead, and represent Eko Club Philadelphia.",
+    text: "Unity, cultural preservation, philanthropy, community development, and collective responsibility: the founding principles we have kept to for more than two decades.",
     color: EKO_BLUE,
   },
 ];
@@ -1363,6 +1379,8 @@ export default function AboutPage() {
   const heroButtonsRef = useRef<HTMLDivElement>(null);
   const whyTextRef = useRef<HTMLDivElement>(null);
   const whyCardsRef = useRef<HTMLDivElement>(null);
+  const storyTextRef = useRef<HTMLDivElement>(null);
+  const storyCommitteeRef = useRef<HTMLDivElement>(null);
   const focusHeadingRef = useRef<HTMLDivElement>(null);
   const focusTextRef = useRef<HTMLParagraphElement>(null);
   const focusCardsRef = useRef<HTMLDivElement>(null);
@@ -1396,6 +1414,16 @@ export default function AboutPage() {
     const whyCards = timeline();
     whyCards.tl.to(whyCardsRef.current, { opacity: 1, x: 0, duration: 0.8, ease: EASE });
     after([entered(whyCardsRef.current)], () => whyCards.tl.play());
+
+    /* Our story — the narrative rises, then the founding committee. */
+    gsap.set(storyTextRef.current, { y: SHIFT });
+    gsap.set(storyCommitteeRef.current, { y: SHIFT });
+    const storyText = timeline();
+    storyText.tl.to(storyTextRef.current, { opacity: 1, y: 0, duration: 0.8, ease: EASE });
+    after([entered(storyTextRef.current)], () => storyText.tl.play());
+    const storyCommittee = timeline();
+    storyCommittee.tl.to(storyCommitteeRef.current, { opacity: 1, y: 0, duration: 0.8, ease: EASE });
+    after([entered(storyCommitteeRef.current)], () => storyCommittee.tl.play());
 
     /* Our focus — heading from the left, supporting line from the right,
        then the four image cards rise one at a time. */
@@ -1578,6 +1606,92 @@ export default function AboutPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Our story ───────────────────────────────────────────────
+          The club's own account of how it began, from the Eko Club
+          Philadelphia Organizational Profile and History. Names, roles,
+          dates and the 501(c)(3) status are quoted from that document;
+          nothing here is inferred. */}
+      <section className="bg-neutral-50 px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
+        <div className="mx-auto max-w-7xl">
+          <div ref={storyTextRef} data-reveal style={HIDDEN}>
+            <SectionIntro
+              eyebrow="Our story"
+              title="Founded in 2004, by Lagosians who would not wait to be asked"
+              text="Eko Club Philadelphia Incorporated is a 501(c)(3) nonprofit established in 2004 by Lagos indigenes living in Philadelphia and the surrounding communities."
+            />
+
+            <div className="mt-10 grid gap-8 lg:grid-cols-2 lg:gap-14">
+              <div className="space-y-5 text-base leading-8 text-neutral-800">
+                <p>
+                  The club began with Otunba T.J. Abass, who brought Hon. Bola Okoya and Barrister
+                  Bashir Jimoh into a conversation about an organization that could unite Lagos
+                  indigenes living in Philadelphia and its surrounding communities. His vision,
+                  encouragement, and commitment to bringing Lagosians together laid the foundation.
+                </p>
+                <p>
+                  The founding members held to a principle that still describes how the club works:{" "}
+                  <span className="text-neutral-950">one tree does not make a forest</span>. Turning
+                  the idea into an organization took the collaboration and shared aspirations of
+                  many like-minded people, and after extensive consultation and deliberation among
+                  Lagos indigenes in Philadelphia and its environs, a consensus was reached to
+                  formally establish Eko Club Philadelphia in 2004.
+                </p>
+              </div>
+
+              <div className="space-y-5 text-base leading-8 text-neutral-800">
+                <p>
+                  The founding members did not agree on everything. They held diverse views on how
+                  the association should be structured and where it should go, but their shared
+                  commitment to unity, cultural identity, and the socioeconomic development of Lagos
+                  State was foundation enough.
+                </p>
+                <p>
+                  It is equally important to recognise the unsung heroes whose moral support,
+                  financial commitments, and personal sacrifices helped turn the founding vision
+                  into something real.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* The founding Ad Hoc Committee. */}
+          <div ref={storyCommitteeRef} data-reveal className="mt-14" style={HIDDEN}>
+            <div className="flex items-center gap-4">
+              <h3 className="text-[11px] font-normal uppercase tracking-[0.22em] text-neutral-900">
+                The founding Ad Hoc Committee
+              </h3>
+              <span className="h-px flex-1 bg-neutral-300" aria-hidden="true" />
+            </div>
+            <p className="mt-4 max-w-3xl text-sm leading-7 text-neutral-700">
+              These members served on the inaugural Ad Hoc Committee and laid the organizational
+              foundation the club still builds on.
+            </p>
+
+            <ul className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {FOUNDING_COMMITTEE.map((member, i) => (
+                <li
+                  key={member.name}
+                  className="flex items-start gap-3 rounded-2xl border border-neutral-200 bg-white p-4"
+                >
+                  <span
+                    className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ background: QUAD[i % QUAD.length] }}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <span className="block text-sm leading-6 text-neutral-950">{member.name}</span>
+                    {member.role && (
+                      <span className="block text-xs leading-5 text-neutral-600">{member.role}</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
 
       <section className="bg-neutral-50 px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
         <div className="mx-auto max-w-7xl">

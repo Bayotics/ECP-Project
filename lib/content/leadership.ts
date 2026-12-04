@@ -33,6 +33,14 @@ export const EXCO_MEMBERS: Person[] = [
     photo: "/gallery/people/olabisi-dabiri-okoya.jpg",
     focusY: 26,
     color: EKO_GREEN,
+    /* From the biography the club supplied, condensed only by dropping
+       repetition. Nothing added. */
+    bio: [
+      "Hon. Olabisi Dabiri-Okoya, a proud native of Lagos Island, Nigeria, resides in New Jersey, USA. Known for her warmth, approachability, and genuine kindness, she has earned the respect and admiration of her community through her compassionate spirit and ability to connect with people.",
+      "With over 25 years of professional experience in developmental disabilities, she has served in diverse educational settings, supporting individuals and families in need. She currently works as a Social Worker for the City of Trenton, New Jersey, where she remains dedicated to making a meaningful difference in the lives of others.",
+      "A committed community leader, she has held several leadership and committee positions within Eko Club International, including serving as Chairwoman of the ECI Women Forum. She currently serves as President of Eko Club Philadelphia, and as Treasurer of the Empowering Women, Inspiring Prosperity Initiative (EWIPI) Club USA.",
+      "A devoted member of the Muslim community, she upholds the values of faith, integrity, and service in her personal and professional life. Outside her many responsibilities, she enjoys crocheting, spending time with family and friends, watching movies, and traveling.",
+    ],
   },
   {
     name: "Hon. Adebimpe Daniells",
@@ -92,6 +100,15 @@ export const PATRONS: Person[] = [
     photo: "/gallery/people/tj-abass.jpg",
     focusY: 30,
     color: EKO_GREEN,
+    /* From the biography the club supplied. He is the member who
+       initiated the chapter's formation, which is why the founding
+       paragraph is kept here rather than trimmed. */
+    bio: [
+      "Otunba T.J. Abass is an accomplished Nigerian journalist, media entrepreneur, philanthropist, and community leader whose professional achievements and commitment to public service have earned him recognition in Nigeria and the diaspora.",
+      "He is the Founder, Chief Executive Officer, and Publisher of Eko Hot Blog, as well as EpeInsights.com and Ekohotnews.com. Through these digital media platforms, he promotes credible journalism, grassroots reporting, civic engagement, and positive developments across Lagos State, particularly within the Epe Division. Before journalism he enjoyed a successful career in the insurance industry as an executive and business owner, and between 2016 and 2020 he obtained a Postgraduate Certificate in Journalism.",
+      "As one of the pioneering founding members of Eko Club International, he has contributed to the organization's growth, development, and international outreach, helping strengthen unity, fellowship, and cultural connections among Lagosians across chapters worldwide.",
+      "Otunba Abass played a pivotal role in the establishment of Eko Club Philadelphia, having initiated the formation of the Chapter. His vision, encouragement, and commitment to bringing Lagosians together helped lay the foundation for an organization dedicated to unity, cultural preservation, community service, and mutual support. In recognition of those contributions he holds the position of Grand Patron, serving as a respected elder and adviser to the organization.",
+    ],
   },
   {
     name: "Dr. Ganiyu Mimiko",

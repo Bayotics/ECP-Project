@@ -1,7 +1,11 @@
 import type { DuesFrequency, DuesPayment, DuesSummary, User } from "./models";
 
 export const DUES_TIME_ZONE = "America/New_York";
-export const MONTHLY_DUES_CENTS = 2000;
+/* $25 a month, as the club's own dues spreadsheet records it: twelve
+   monthly entries of 25 against an ANNUAL DUES column of 300. Everything
+   else here is derived, so this is the only figure to change if the
+   general meeting sets a new rate. */
+export const MONTHLY_DUES_CENTS = 2500;
 export const ANNUAL_DUES_CENTS = MONTHLY_DUES_CENTS * 12;
 export const SEMIANNUAL_DUES_CENTS = MONTHLY_DUES_CENTS * 6;
 export const DUES_PLAN_LABELS: Record<DuesFrequency, string> = {
@@ -40,7 +44,7 @@ function slotDate(slot: number): string { return monthDate(Math.floor(slot / 2),
 function slotEnd(slot: number): string { return slot % 2 ? monthEnd(Math.floor(slot / 2)) : monthDate(Math.floor(slot / 2), 15); }
 function dateSlot(date: string): number { return monthIndex(date) * 2 + (Number(date.slice(8, 10)) >= 16 ? 1 : 0); }
 // Half-month accounting units preserve historical partial payments. New plans
-// cover 12 months ($240), six months ($120), or one month ($20).
+// cover 12 months ($300), six months ($150), or one month ($25).
 export function slotCents(slot: number): number {
   const position = ((slot % 24) + 24) % 24;
   return Math.floor((position + 1) * ANNUAL_DUES_CENTS / 24) - Math.floor(position * ANNUAL_DUES_CENTS / 24);

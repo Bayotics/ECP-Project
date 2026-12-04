@@ -47,7 +47,7 @@ export const EKO = {
 export const PROGRAMS: Program[] = [
   {
     id: "adopt-a-highway",
-    name: "Adopt a Highway",
+    name: "Adopt-A-Highway Program",
     when: "May",
     months: [5],
     signup: { start: "04-01", end: "04-30" },
@@ -61,7 +61,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "scholarship-programs",
-    name: "Scholarship Programs",
+    name: "Scholarship Awards Program",
     when: "May",
     months: [5],
     signup: { start: "04-01", end: "04-30" },
@@ -75,7 +75,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "ronald-mcdonald-house",
-    name: "Ronald McDonald House",
+    name: "Ronald McDonald House – Make-A-Meal Program",
     when: "June (or as needed)",
     months: [6],
     signup: { start: "05-01", end: "05-31" },
@@ -89,7 +89,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "back-to-school",
-    name: "Back to School Initiatives",
+    name: "Back-to-School Initiative",
     when: "August",
     months: [8],
     signup: { start: "07-01", end: "07-31" },
@@ -103,7 +103,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "independence-day-parade",
-    name: "Nigeria Independence Day Parade",
+    name: "Nigerian Independence Day Parade",
     when: "October",
     months: [10],
     signup: { start: "09-01", end: "09-30" },
@@ -117,7 +117,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "thanksgiving-turkey-drive",
-    name: "Thanksgiving Turkey Drive",
+    name: "Annual Thanksgiving Turkey Giveaway",
     when: "November",
     months: [11],
     signup: { start: "10-01", end: "10-31" },
@@ -143,7 +143,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "health-education",
-    name: "Health Education",
+    name: "Health Education Program",
     when: "Every other month",
     months: [],
     monthNote: "Every other month",
@@ -159,7 +159,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: "medical-mission",
-    name: "Medical Mission",
+    name: "Medical Mission and Humanitarian Outreach",
     when: "Biennial",
     months: [],
     monthsByYear: { 2026: [11] },
